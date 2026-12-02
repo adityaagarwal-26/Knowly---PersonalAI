@@ -166,3 +166,72 @@ def test_document_specific_chat(client, monkeypatch):
     assert data["answer"] == (
         "Machine learning is a field of AI."
     )
+
+
+def test_system_info_endpoint(client, monkeypatch):
+    import app.routes.system as system_routes
+
+    monkeypatch.setattr(
+        system_routes,
+        "get_knowledge_stats",
+        lambda: {
+            "total_documents": 3,
+            "completed_documents": 3,
+            "total_chunks": 20,
+            "total_size": 4096,
+            "total_conversations": 2,
+        },
+    )
+    monkeypatch.setattr(system_routes, "get_total_chunks", lambda: 20)
+    monkeypatch.setattr(
+        system_routes,
+        "check_ollama_status",
+        lambda: {
+            "connected": True,
+            "model": "llama3.2:3b",
+            "model_available": True,
+            "available_models": ["llama3.2:3b"],
+            "error": None,
+        },
+    )
+
+    response = client.get("/system/info")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["models"]["llm_model"] == "llama3.2:3b"
+    assert data["ollama"]["connected"] is True
+    assert data["stats"]["total_documents"] == 3
+    assert data["stats"]["total_chunks"] == 20
+
+
+def test_delete_conversation_endpoint(client, monkeypatch):
+    monkeypatch.setattr(
+        chat_routes,
+        "delete_conversation",
+        lambda conversation_id: conversation_id == 5,
+    )
+
+    ok_res = client.delete("/chat/conversations/5")
+    assert ok_res.status_code == 200
+    assert ok_res.json()["conversation_id"] == 5
+
+    missing_res = client.delete("/chat/conversations/999")
+    assert missing_res.status_code == 404
+
+
+def test_chat_llm_unavailable_returns_503(client, monkeypatch):
+    from app.services.llm_service import LLMServiceError
+
+    monkeypatch.setattr(chat_routes, "create_conversation", lambda title: 11)
+
+    def raise_llm(*args, **kwargs):
+        raise LLMServiceError("Ollama is not running")
+
+    monkeypatch.setattr(chat_routes, "answer_question", raise_llm)
+
+    response = client.post("/chat/", json={"question": "Hello?"})
+
+    assert response.status_code == 503
+    assert "Ollama is not running" in response.json()["detail"]
+

@@ -1,181 +1,175 @@
+# Knowly — Personal Knowledge AI Assistant
 
-# Personal Knowledge AI Assistant
+A local-first, AI-powered personal knowledge management system that transforms static documents into an interactive RAG (Retrieval-Augmented Generation) workspace. Upload PDFs, Word documents, and text files, search them semantically, and ask grounded questions with source citations — running completely locally with **FastAPI**, **React**, **ChromaDB**, **Sentence Transformers**, and **Ollama**.
 
-An AI-powered personal knowledge management system that allows users to upload documents, search their contents semantically, and ask questions using Retrieval-Augmented Generation (RAG).
+---
 
-## Overview
+## Key Features
 
-Personal Knowledge AI Assistant transforms static documents into an interactive knowledge base.
+- **Document Ingestion & Knowledge Library**: Upload `.pdf`, `.docx`, and `.txt` files (up to 10 MB) via drag-and-drop or file picker with client/server validation, file size & chunk tracking, search/type/sort filters, and automatic rollback cleanup if processing fails.
+- **Semantic Vector Search & RAG**: Extracts text (`PyMuPDF`, `python-docx`), splits into overlapping token chunks (`tiktoken`), generates local embeddings (`all-MiniLM-L6-v2`), and stores vectors in **ChromaDB**.
+- **Document-Scoped Chat**: Ask questions across **All Documents** or restrict retrieval to a single selected document.
+- **Persistent Conversation History**: Conversations and source citations are saved in **SQLite**; search past chats, preview messages, delete old threads, or click **Continue in Chat** to pick up where you left off.
+- **Rich Chat Experience**: Formatted Markdown & GFM responses, code blocks with one-click copy, collapsible source excerpts, live LLM status indicator, auto-scroll, and retryable error handling.
+- **Workspace Dashboard & Settings**: Live counts for documents, conversations, and knowledge chunks; quick upload and chat actions; backend & Ollama connection diagnostics; and persisted user preferences (`Top-K`, source visibility, auto-scroll, compact mode).
+- **Responsive UI**: Desktop sidebar and mobile-friendly slide-over navigation drawer.
 
-Users can upload PDF, DOCX, and TXT files. The application extracts text, divides it into smaller chunks, generates vector embeddings, and stores them in a vector database.
-
-When a user asks a question, the system retrieves relevant document chunks and uses a locally running Large Language Model (LLM) to generate a context-aware answer with source references.
-
-## Features
-
-- Document upload and processing (PDF, DOCX, TXT)
-- Automatic text extraction and chunking
-- Semantic search using vector embeddings
-- Retrieval-Augmented Generation (RAG)
-- Source references for generated answers
-- Document-specific question answering
-- Persistent conversation history
-- Local LLM inference using Ollama
-- SQLite metadata and conversation storage
-- ChromaDB vector storage
-- Automated backend tests
-
-## Technology Stack
-
-| Component | Technology |
-|---|---|
-| Backend | Python, FastAPI |
-| LLM | Ollama, Llama 3.2 |
-| Embeddings | Sentence Transformers |
-| Embedding Model | all-MiniLM-L6-v2 |
-| Vector Database | ChromaDB |
-| Relational Database | SQLite |
-| Document Processing | PyMuPDF, python-docx |
-| Text Chunking | tiktoken |
-| API Testing | Pytest, HTTPX |
+---
 
 ## Architecture
 
-Document ingestion:
+### Document Ingestion Pipeline
 
-1. User uploads a document.
-2. FastAPI receives and validates the file.
-3. Text is extracted from the document.
-4. Extracted text is divided into overlapping chunks.
-5. Sentence Transformers generates embeddings.
-6. ChromaDB stores the chunks and their embeddings.
-7. SQLite stores document metadata.
+```mermaid
+flowchart LR
+    A["Upload File (.pdf, .docx, .txt)"] --> B["FastAPI Validation & Storage"]
+    B --> C["Text Extraction (PyMuPDF / python-docx)"]
+    C --> D["Token Chunking (tiktoken)"]
+    D --> E["Embeddings (all-MiniLM-L6-v2)"]
+    E --> F["ChromaDB Vector Store"]
+    B --> G["SQLite Metadata (documents)"]
+```
 
-Question answering:
+### Question Answering (RAG) Pipeline
 
-1. User submits a question.
-2. The question is converted into an embedding.
-3. ChromaDB retrieves semantically similar chunks.
-4. A relevance threshold filters retrieved results.
-5. Relevant context is passed to the local LLM.
-6. The LLM generates an answer grounded in document context.
-7. The API returns the answer and source references.
+```mermaid
+flowchart LR
+    Q["User Question + Optional Document Scope"] --> E["Query Embedding"]
+    E --> V["ChromaDB Cosine Search"]
+    V --> F["Relevance Threshold & Keyword Fallback"]
+    F --> P["Prompt + History + Context"]
+    P --> L["Local LLM (Ollama llama3.2:3b)"]
+    L --> R["Markdown Answer + Source Citations"]
+```
+
+---
+
+## Technology Stack
+
+| Layer | Technology |
+|---|---|
+| **Frontend** | React 19, Vite, React Router, Lucide Icons, `react-markdown`, `remark-gfm` |
+| **Backend** | Python 3.12, FastAPI, Uvicorn, Pydantic |
+| **Local LLM** | Ollama (`llama3.2:3b`) |
+| **Embeddings** | Sentence Transformers (`sentence-transformers/all-MiniLM-L6-v2`) |
+| **Vector Database** | ChromaDB (persistent local storage, cosine distance) |
+| **Relational Database** | SQLite (`knowledge.db`) |
+| **Document Processing** | PyMuPDF, `python-docx`, `tiktoken` |
+| **Testing & Linting** | Pytest, HTTPX, `oxlint` |
+
+---
 
 ## Project Structure
 
 ```text
-personal_AI/
+Knowly/
 ├── backend/
 │   ├── app/
-│   │   ├── routes/
-│   │   ├── services/
-│   │   ├── database/
-│   │   ├── utils/
-│   │   ├── config.py
-│   │   └── main.py
-│   ├── tests/
-│   ├── uploads/
-│   ├── chroma_db/
-│   ├── requirements.txt
-│   └── .env.example
+│   │   ├── database/        # SQLite connection, schema & migrations
+│   │   ├── routes/          # FastAPI routers (documents, search, chat, system)
+│   │   ├── services/        # Extractor, chunker, embeddings, vector store, RAG, LLM
+│   │   ├── config.py        # Environment-backed settings
+│   │   └── main.py          # FastAPI app & CORS setup
+│   ├── sample_documents/    # Sample text document for quick testing
+│   ├── tests/               # Automated Pytest suite
+│   ├── .env.example
+│   └── requirements.txt
 ├── frontend/
+│   ├── src/
+│   │   ├── components/      # Sidebar, MarkdownRenderer
+│   │   ├── context/         # Persisted app preferences
+│   │   ├── pages/           # Dashboard, Chat, KnowledgeLibrary, History, Settings
+│   │   ├── services/        # Backend API client
+│   │   └── utils/           # Formatting & file validation helpers
+│   ├── index.html
+│   └── package.json
 ├── .gitignore
 └── README.md
 ```
 
-## Backend Setup
+---
 
-### 1. Clone the repository
+## Getting Started
 
-```bash
-git clone <your-repository-url>
-cd personal_AI
-```
+### Prerequisites
 
-### 2. Create a virtual environment
+- **Python 3.12+**
+- **Node.js 18+** and **npm**
+- **Ollama** installed and running locally
 
-```bash
-python -m venv venv
-```
-
-Activate it on Windows:
-
-```powershell
-.\venv\Scripts\Activate.ps1
-```
-
-### 3. Install dependencies
-
-```bash
-cd backend
-pip install -r requirements.txt
-```
-
-### 4. Configure environment variables
-
-Copy `.env.example` to `.env` inside the backend directory.
-
-Update the values if required.
-
-### 5. Install Ollama and download the model
-
-Install Ollama, then run:
+Pull the default LLM model:
 
 ```bash
 ollama pull llama3.2:3b
 ```
 
-Ensure the Ollama service is running.
+### 1. Backend Setup
 
-### 6. Start the backend
+```powershell
+# From the project root
+python -m venv venv
+.\venv\Scripts\Activate.ps1
 
-From the backend directory:
+cd backend
+pip install -r requirements.txt
+Copy-Item .env.example .env
+```
 
-```bash
+Start the FastAPI server:
+
+```powershell
 uvicorn app.main:app --reload
 ```
 
-The API will be available at:
+- API base URL: `http://127.0.0.1:8000`
+- Interactive Swagger docs: `http://127.0.0.1:8000/docs`
 
-http://127.0.0.1:8000
+### 2. Frontend Setup
 
-Interactive API documentation:
+In a second terminal:
 
-http://127.0.0.1:8000/docs
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173` in your browser.
+
+---
 
 ## API Endpoints
 
 | Method | Endpoint | Description |
 |---|---|---|
-| GET | `/` | API welcome message |
-| GET | `/health` | Health check |
-| POST | `/documents/upload` | Upload a document |
-| GET | `/documents/` | List documents |
-| GET | `/documents/{id}` | Retrieve document |
-| DELETE | `/documents/{id}` | Delete document |
-| POST | `/search/` | Semantic document search |
-| POST | `/chat/` | Ask questions using RAG |
-| GET | `/chat/conversations` | List conversations |
-| GET | `/chat/conversations/{id}` | Retrieve conversation history |
+| `GET` | `/` | API status message |
+| `GET` | `/health` | Health check |
+| `GET` | `/system/info` | Model configuration, Ollama status, and workspace stats |
+| `POST` | `/documents/upload` | Upload, extract, chunk, embed, and index a document |
+| `GET` | `/documents/` | List all uploaded documents |
+| `GET` | `/documents/{document_id}` | Retrieve metadata for a single document |
+| `DELETE` | `/documents/{document_id}` | Delete document file, SQLite record, and vector chunks |
+| `POST` | `/search/` | Semantic search across indexed chunks |
+| `POST` | `/chat/` | Ask a question (all documents or scoped to `document_id`) |
+| `GET` | `/chat/conversations` | List saved conversations |
+| `GET` | `/chat/conversations/{conversation_id}` | Retrieve conversation metadata and messages |
+| `DELETE` | `/chat/conversations/{conversation_id}` | Delete a conversation and its messages |
 
-## Running Tests
+---
 
-From the backend directory:
+## Testing & Quality Checks
 
-```bash
-python -m pytest -v
+### Backend Tests
+
+```powershell
+cd backend
+..\venv\Scripts\python.exe -m pytest -v
 ```
 
-## Future Enhancements
+### Frontend Lint & Production Build
 
-- React-based frontend
-- Improved document retrieval and reranking
-- Streaming LLM responses
-- OCR support for scanned PDFs
-- User authentication
-- Cloud deployment
-- Docker support
-
-## Project Status
-
-Backend implementation and automated testing completed. Frontend development is planned next.
+```powershell
+cd frontend
+npm run lint
+npm run build
+```

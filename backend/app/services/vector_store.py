@@ -1,44 +1,40 @@
-import chromadb
 from pathlib import Path
+
+import chromadb
+from chromadb.config import Settings
 
 # Persistent storage location
 BASE_DIR = Path(__file__).resolve().parents[2]
 CHROMA_PATH = BASE_DIR / "chroma_db"
 
-# Initialize ChromaDB client
+# Initialize ChromaDB client with telemetry disabled
 client = chromadb.PersistentClient(
-    path=str(CHROMA_PATH)
+    path=str(CHROMA_PATH),
+    settings=Settings(anonymized_telemetry=False),
 )
 
 # Create or connect to a collection
 collection = client.get_or_create_collection(
     name="knowledge_documents",
-    metadata={"hnsw:space": "cosine"}
+    metadata={"hnsw:space": "cosine"},
 )
 
 
 def store_chunks(document_id, filename, chunks, embeddings):
-    """
-    Store document chunks, embeddings and metadata
-    in ChromaDB.
-    """
-
+    """Store document chunks, embeddings, and metadata in ChromaDB."""
     ids = [
         f"doc_{document_id}_chunk_{chunk['chunk_index']}"
         for chunk in chunks
     ]
 
-    documents = [
-        chunk["text"]
-        for chunk in chunks
-    ]
+    documents = [chunk["text"] for chunk in chunks]
 
     metadatas = [
         {
             "document_id": document_id,
             "filename": filename,
             "chunk_index": chunk["chunk_index"],
-            "token_count": chunk["token_count"]
+            "token_count": chunk["token_count"],
         }
         for chunk in chunks
     ]
@@ -47,41 +43,32 @@ def store_chunks(document_id, filename, chunks, embeddings):
         ids=ids,
         documents=documents,
         embeddings=embeddings,
-        metadatas=metadatas
+        metadatas=metadatas,
     )
 
     return len(ids)
 
 
-
-
 def search_chunks(query_embedding, top_k=3, document_id=None, document_ids=None):
-
     total_records = collection.count()
 
     if total_records == 0:
         return {
             "documents": [[]],
             "metadatas": [[]],
-            "distances": [[]]
+            "distances": [[]],
         }
 
     where_filter = None
 
     if document_id is not None:
-        where_filter = {
-            "document_id": document_id
-        }
-
+        where_filter = {"document_id": document_id}
     elif document_ids:
-        where_filter = {
-            "document_id": {
-                "$in": document_ids
-            }
-        }
+        where_filter = {"document_id": {"$in": document_ids}}
 
     if where_filter:
-        matching_records = collection.count(where=where_filter)
+        matching = collection.get(where=where_filter, include=[])
+        matching_records = len(matching["ids"])
     else:
         matching_records = total_records
 
@@ -89,27 +76,23 @@ def search_chunks(query_embedding, top_k=3, document_id=None, document_ids=None)
         return {
             "documents": [[]],
             "metadatas": [[]],
-            "distances": [[]]
+            "distances": [[]],
         }
 
     top_k = min(top_k, matching_records)
 
-    results = collection.query(
+    return collection.query(
         query_embeddings=[query_embedding],
         n_results=top_k,
         where=where_filter,
-        include=["documents", "metadatas", "distances"]
+        include=["documents", "metadatas", "distances"],
     )
-
-    return results
-
-
 
 
 def delete_document_chunks(document_id):
-
-    collection.delete(
-        where={"document_id": document_id}
-    )
-
+    collection.delete(where={"document_id": document_id})
     return True
+
+
+def get_total_chunks():
+    return collection.count()

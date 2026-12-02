@@ -30,7 +30,7 @@ EMBEDDING_MODEL = os.getenv(
 )
 
 RELEVANCE_THRESHOLD = float(
-    os.getenv("RELEVANCE_THRESHOLD", "0.45")
+    os.getenv("RELEVANCE_THRESHOLD", "0.65")
 )
 
 DEFAULT_TOP_K = int(

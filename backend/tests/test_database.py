@@ -200,3 +200,32 @@ def test_delete_conversation_cascades_messages(test_db):
     )
 
     assert messages == []
+
+
+def test_save_message_persists_sources_and_file_size(test_db):
+    conv_id = test_db.create_conversation("Sources Test")
+    sources = [
+        {
+            "source": "Source 1",
+            "filename": "notes.txt",
+            "document_id": 1,
+            "chunk_index": 0,
+        }
+    ]
+    test_db.save_message(conv_id, "assistant", "Answer", sources)
+    messages = test_db.get_conversation_messages(conv_id)
+
+    assert len(messages) == 1
+    assert messages[0]["sources"] == sources
+
+    doc_id = test_db.add_document("notes.txt", "txt", "uploads/notes.txt", 1234)
+    doc = test_db.get_document_by_id(doc_id)
+    assert doc["file_size"] == 1234
+
+    stats = test_db.get_knowledge_stats()
+    assert stats["total_documents"] == 1
+    assert stats["total_conversations"] == 1
+
+    assert test_db.delete_conversation(conv_id) is True
+    assert test_db.get_conversation_by_id(conv_id) is None
+

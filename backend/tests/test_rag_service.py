@@ -206,3 +206,67 @@ def test_document_id_is_passed_to_retrieval(monkeypatch):
     )
 
     assert captured_arguments["document_id"] == 101
+
+
+def test_document_scoped_broad_question_uses_selected_doc_chunks(monkeypatch):
+    monkeypatch.setattr(
+        rag_service,
+        "generate_embedding",
+        lambda question: [0.1, 0.2, 0.3]
+    )
+
+    monkeypatch.setattr(
+        rag_service,
+        "search_chunks",
+        lambda **kwargs: mock_search_results([0.85])
+    )
+
+    monkeypatch.setattr(
+        rag_service,
+        "generate_response",
+        lambda prompt: "This document covers the requested topic."
+    )
+
+    result = rag_service.answer_question(
+        question="What is this PDF about?",
+        document_id=101
+    )
+
+    assert result["answer"] == "This document covers the requested topic."
+    assert len(result["sources"]) == 1
+
+
+def test_keyword_fallback_recovers_relevant_chunk(monkeypatch):
+    monkeypatch.setattr(
+        rag_service,
+        "generate_embedding",
+        lambda question: [0.1, 0.2, 0.3]
+    )
+
+    monkeypatch.setattr(
+        rag_service,
+        "search_chunks",
+        lambda **kwargs: {
+            "documents": [["Export strategy for Indian handicrafts in Europe."]],
+            "metadatas": [[{
+                "filename": "handicraft_strategy.pdf",
+                "document_id": 19,
+                "chunk_index": 0,
+            }]],
+            "distances": [[0.73]],
+        }
+    )
+
+    monkeypatch.setattr(
+        rag_service,
+        "generate_response",
+        lambda prompt: "The export strategy targets European markets."
+    )
+
+    result = rag_service.answer_question(
+        question="Explain the strategy of this business"
+    )
+
+    assert result["answer"] == "The export strategy targets European markets."
+    assert len(result["sources"]) == 1
+
