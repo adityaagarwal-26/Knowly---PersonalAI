@@ -1,0 +1,13 @@
+fastapi
+uvicorn[standard]
+pymupdf
+python-docx
+python-multipart
+pydantic
+pytest
+tiktoken
+sentence-transformers
+chromadb
+ollama
+httpx
+python-dotenv
